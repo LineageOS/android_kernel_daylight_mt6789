@@ -2370,8 +2370,29 @@ static int rt9471_probe(struct i2c_client *client,
 	}
 
 	ret = rt9471_init_irq(chip);
-	if (ret)
-		dev_notice(chip->dev, "%s init irq fail(%d)\n", __func__, ret);
+	if (ret) {
+		/*
+		 * IRQ registration can fail if a single I2C write (the
+		 * interrupt mask register) NACKs during probe.  Failing
+		 * the whole probe at this point is worse than skipping
+		 * the IRQs: the charger device, power supply and
+		 * regulator are already registered, and this driver
+		 * has no .remove callback, so a failed probe leaves
+		 * the charger_device registered with the MTK charger
+		 * framework while the chip struct is freed by devm.
+		 * The framework's periodic register dump then
+		 * dereferences the freed chip and panics.
+		 *
+		 * The chip is otherwise functional (device ID, reset
+		 * and initial settings all succeeded) and the MTK
+		 * charger framework polls its state, so degrade to
+		 * polled operation instead of failing the probe.
+		 */
+		dev_err(chip->dev,
+			"%s: init irq fail(%d), continuing without charger IRQs\n",
+			__func__, ret);
+		ret = 0;
+	}
 
 //Laker: moved to avoid panic in case of i2c failure. (don't start kthread if i2c error)
 #if IS_ENABLED(CONFIG_MTK_CHARGER)
