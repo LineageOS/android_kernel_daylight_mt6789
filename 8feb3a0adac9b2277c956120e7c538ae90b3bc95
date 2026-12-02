@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "2a77e21d_7bbdd81e",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 24830
+      },
+      "writtenOn": "2026-12-02T20:54:21Z",
+      "side": 1,
+      "message": "Did you try to find out why the write failed? does retrying the registration fail as well? Thank you",
+      "revId": "8feb3a0adac9b2277c956120e7c538ae90b3bc95",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
