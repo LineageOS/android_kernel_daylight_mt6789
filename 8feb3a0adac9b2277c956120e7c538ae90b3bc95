@@ -16,6 +16,24 @@
       "message": "Did you try to find out why the write failed? does retrying the registration fail as well? Thank you",
       "revId": "8feb3a0adac9b2277c956120e7c538ae90b3bc95",
       "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "411de07e_9b84942d",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 38840
+      },
+      "writtenOn": "2026-12-04T05:25:50Z",
+      "side": 1,
+      "message": "Yes, I dug into the failing write and re-tested it on the device (jagar, unpatched lineage-24.0 HEAD b4e3b2624ac5):\n\n1) What the failing write is:\n- \"Failed to set masks in 0x33: -6\" comes from regmap_irq in devm_regmap_add_irq_chip(): the last of the four IRQ mask registers. The regmap_irq_chip in this driver has mask_base\u003dRT9471_REG_MASK0 (0x30) and num_regs\u003dRT9471_IRQIDX_MAX (4), so registration programs exactly 0x30..0x33 and 0x33 is the last write.\n- -6 \u003d -ENXIO is exactly what MTK\u0027s i2c controller returns on a NACK (drivers/i2c/busses/i2c-mt65xx.c: if (i2c-\u003eirq_stat \u0026 (I2C_HS_NACKERR | I2C_ACKERR)) return -ENXIO;).\n- The \"stat\u003d0x3\" in the controller log is I2C_ACKERR (bit 1) | I2C_TRANSAC_COMP (bit 0): on an ACK error the controller fires the ack-error interrupt and then the transaction-complete interrupt, and the IRQ handler ORs both into irq_stat (the driver has a comment explaining this). So 0x3 is the standard \"NACKed write, transaction completed\" signature — no extra fault info in it. I reproduced it on demand: 3 consecutive writes to the unoccupied address 0x54 on the same bus all logged \"i2c7 addr: 0x54, write transfer ACK error (stat\u003d0x3)\".\n- In the failing boot, the device ID read, reset and initial settings all succeeded immediately before, so the RT9471 at 0x53 on i2c7 was present and answering — it NACKed only that one mask write.\n- The MTK adapter sets adap-\u003eretries\u003d1, but __i2c_transfer() only retries while master_xfer returns -EAGAIN (it breaks on anything else); -ENXIO breaks the loop, so the NACKed write was attempted exactly once.\n\n2) Does retrying fail too? No — retrying the exact failing write after boot succeeded:\n- The identical probe sequence (including all four mask writes) succeeded in this boot: the masks read 0x30\u003d0x34 0x31\u003d0xff 0x32\u003d0xff 0x33\u003d0xde (stable over ~15 minutes, unchanged by my tests), /proc/interrupts shows rt9471-irqs registered and firing (detach\u003d1, vbus_gd\u003d2, chg_rdy\u003d2, the rest at 0).\n- I re-drove the exact failing write manually with i2cset -f (register 0x33, write-back of the current value) 3 consecutive times: ACKed every time (rc\u003d0), readback matched.\nSo the NACK looks transient — a single missed ACK at probe time, not a persistent device or bus fault. I could not observe the moment of failure itself (this boot\u0027s probe succeeded), so that part is inference.\n\n3) Consequence, and why \"continue without IRQs\" is safe:\n- With an unpatched probe a failed init_irq leaves the charger_device (registered with the MTK charger framework in rt9471_init_chg, which runs before init_irq in this tree; there is no .remove) alive while devm frees the chip struct — the framework\u0027s periodic register dump then dereferences the freed chip (the NULL deref at ~9s).\n- The MTK framework polls the charger\u0027s state in its routine thread, so the charger keeps working without the RT9471\u0027s IRQs; we just lose the edge-triggered events until the next poll.\n\nI can also post a version with a retry loop around the mask writes if that\u0027s preferred, but given the NACK is not reproducible after boot and the framework already provides polling, degrading to polled operation seems the most robust option.",
+      "parentUuid": "2a77e21d_7bbdd81e",
+      "revId": "8feb3a0adac9b2277c956120e7c538ae90b3bc95",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
     }
   ]
 }
