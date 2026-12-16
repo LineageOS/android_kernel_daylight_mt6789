@@ -365,7 +365,6 @@ static ssize_t ilitek_file_read(struct file *filp, char *buf, size_t count, loff
 {
 	uint8_t *tmp;
 	int32_t ret;
-	long rc;
 
 	if (count > 8192)
 		count = 8192;
@@ -381,7 +380,8 @@ static ssize_t ilitek_file_read(struct file *filp, char *buf, size_t count, loff
 	if (ret < 0)
 		tp_err("i2c read error, ret %d\n", ret);
 
-	rc = copy_to_user(buf, tmp, count);
+	if (ret >= 0 && copy_to_user(buf, tmp, count))
+		ret = -EFAULT;
 
 	kfree(tmp);
 
@@ -627,7 +627,7 @@ static ssize_t ilitek_setmode_0_read(struct file *fp, char __user *buf,
 	mutex_unlock(&ts->ilitek_mutex);
 	ilitek_irq_enable();
 
-	return 0;
+	return error < 0 ? error : 0;
 }
 
 static struct PROC_FOPS_T ilitek_fops_setmode_0 = {
@@ -647,7 +647,7 @@ static ssize_t ilitek_setmode_1_read(struct file *fp, char __user *buf,
 	mutex_unlock(&ts->ilitek_mutex);
 	ilitek_irq_enable();
 
-	return 0;
+	return error < 0 ? error : 0;
 }
 
 static struct PROC_FOPS_T ilitek_fops_setmode_1 = {
@@ -667,7 +667,7 @@ static ssize_t ilitek_setmode_2_read(struct file *fp, char __user *buf,
 	mutex_unlock(&ts->ilitek_mutex);
 	ilitek_irq_enable();
 
-	return 0;
+	return error < 0 ? error : 0;
 }
 
 static struct PROC_FOPS_T ilitek_fops_setmode_2 = {
