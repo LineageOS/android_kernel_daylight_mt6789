@@ -17,6 +17,7 @@ struct mtk_extcon_info {
 	bool vbus_on;
 	bool pogoid_on;
 	bool pogo_usb_on;
+	struct mutex pogo_lock;
 	struct power_supply *usb_psy;
 	struct notifier_block psy_nb;
 	struct delayed_work wq_psy;
