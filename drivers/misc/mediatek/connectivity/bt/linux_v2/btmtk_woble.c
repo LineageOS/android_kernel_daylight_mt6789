@@ -597,7 +597,8 @@ Finish:
 		BTMTK_INFO("%s: woble_resume_fail!!!", __func__);
 	} else {
 		/* It's wobx debug log method. */
-		btmtk_check_wobx_debug_log(bdev);
+		if (is_support_unify_woble(bdev))
+			btmtk_check_wobx_debug_log(bdev);
 
 		if (fstate != BTMTK_FOPS_STATE_OPENED) {
 			ret = btmtk_send_deinit_cmds(bdev);
