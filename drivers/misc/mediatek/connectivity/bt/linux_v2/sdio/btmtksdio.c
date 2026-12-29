@@ -31,6 +31,8 @@
 
 #include "btmtk_sdio.h"
 
+#define WOBLE_CMD_OPCODE 0xFCC9
+
 static char event_need_compare[EVENT_COMPARE_SIZE] = {0};
 static char event_need_compare_len;
 static char event_compare_status;
@@ -1224,11 +1226,25 @@ static int btmtk_cif_recv_evt(struct btmtk_dev *bdev)
 	return ret;
 }
 
+static bool btmtk_sdio_is_woble_cmd_status(const struct sk_buff *skb)
+{
+	const struct hci_event_hdr *hdr = (const void *)skb->data;
+	const struct hci_ev_cmd_status *status = (const void *)(hdr + 1);
+
+	return hci_skb_pkt_type(skb) == HCI_EVENT_PKT &&
+		skb->len >= sizeof(*hdr) + sizeof(*status) &&
+		hdr->evt == HCI_EV_CMD_STATUS &&
+		__le16_to_cpu(status->opcode) == WOBLE_CMD_OPCODE;
+}
+
 int btmtk_sdio_event_filter(struct btmtk_dev *bdev, struct sk_buff *skb)
 {
 	const u8 read_address_event[READ_ADDRESS_EVT_HDR_LEN] = { 0x4, 0x0E, 0x0A, 0x01, 0x09, 0x10, 0x00 };
 	u8 *p = NULL, *pend = NULL;
 	u8 attr_len, attr_type;
+
+	if (btmtk_sdio_is_woble_cmd_status(skb))
+		return 1;
 
 	if (event_compare_status == BTMTK_EVENT_COMPARE_STATE_NEED_COMPARE &&
 		skb->len >= event_need_compare_len) {
