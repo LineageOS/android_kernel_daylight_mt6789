@@ -9,6 +9,7 @@
 #include <linux/irq.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/of_gpio.h>
 #include <linux/of_platform.h>
@@ -21,8 +22,6 @@
 #include <linux/proc_fs.h>
 
 #include "extcon-mtk-usb.h"
-
-#define irq_pogo 0
 
 #if IS_ENABLED(CONFIG_TCPC_CLASS)
 #include "tcpm.h"
@@ -308,6 +307,12 @@ static int mtk_usb_extcon_set_vbus(struct mtk_extcon_info *extcon,
 	return ret;
 }
 
+static void mtk_usb_extcon_queue_pogo_detect(struct mtk_extcon_info *extcon)
+{
+	if (extcon->pogo_id_irq > 0)
+		queue_delayed_work(system_power_efficient_wq, &extcon->wq_detpogoid, 0);
+}
+
 #if IS_ENABLED(CONFIG_TCPC_CLASS)
 static int mtk_extcon_tcpc_notifier(struct notifier_block *nb,
 		unsigned long event, void *data)
@@ -366,6 +371,7 @@ static int mtk_extcon_tcpc_notifier(struct notifier_block *nb,
 			}
 			extcon->usb_role = USB_ROLE_NONE;
 			kobject_uevent_env(&pogo_device->kobj, KOBJ_CHANGE, tcpc_notifier_out);
+			mtk_usb_extcon_queue_pogo_detect(extcon);
 		} else {
 			kobject_uevent_env(&pogo_device->kobj, KOBJ_CHANGE, tcpc_notifier_unknow);
 		}
@@ -500,6 +506,20 @@ static void set_usb_sel_gpiod(struct mtk_extcon_info *extcon, int value)
 	}
 }
 
+static void mtk_usb_extcon_select_pogo(struct mtk_extcon_info *extcon)
+{
+	int ret;
+
+	ret = regulator_enable(extcon->pogovbus);
+	if (ret) {
+		dev_err(extcon->dev, "failed to enable pogo vbus: %d\n", ret);
+		return;
+	}
+	set_usb_sel_gpiod(extcon, 1);
+	extcon->pogo_usb_on = true;
+	mtk_usb_extcon_set_role(extcon, USB_ROLE_HOST);
+}
+
 static void mtk_usb_extcon_detect_pogo_id(struct work_struct *work)
 {
 	struct mtk_extcon_info *extcon = container_of(to_delayed_work(work),
@@ -514,6 +534,7 @@ static void mtk_usb_extcon_detect_pogo_id(struct work_struct *work)
 	
 	dev_info(extcon->dev, "mtk_usb_extcon_detect_pogo_id  change\n");
 
+	mutex_lock(&extcon->pogo_lock);
 	/* at first we clean states which are no longer active */
 	if (pogoid) {
 		if (extcon->pogo_usb_on) {
@@ -532,18 +553,12 @@ static void mtk_usb_extcon_detect_pogo_id(struct work_struct *work)
 			set_usb_sel_gpiod(extcon, 0);
 			extcon->pogo_usb_on = false;
 		}
-	} else {
-#if irq_pogo
-		if (!extcon->pogo_usb_on) {
-			//gpiod_set_value_cansleep(extcon->usb_sel_gpiod, 1);
-			set_usb_sel_gpiod(extcon, 1);
-			extcon->pogo_usb_on = true;
-			regulator_enable(extcon->pogovbus);
-			mtk_usb_extcon_set_role(extcon, USB_ROLE_HOST);
-		}
-#endif
+	} else if (!extcon->pogo_usb_on && extcon->usb_role == USB_ROLE_NONE &&
+		   check_typec_mode(extcon) == USB_ROLE_NONE) {
+		mtk_usb_extcon_select_pogo(extcon);
 	}
 	extcon->pogoid_on = pogoid;
+	mutex_unlock(&extcon->pogo_lock);
 
 	if (pogoid) {
 		kobject_uevent_env(&pogo_device->kobj, KOBJ_CHANGE, pogo_id_high);
@@ -623,16 +638,6 @@ static int mtk_usb_extcon_pogo_id_pin_init(struct mtk_extcon_info *extcon)
 	/* get pogo id pin value when boot on */
 	extcon->pogoid_on = gpiod_get_value_cansleep(extcon->pogo_id_gpiod);
 	dev_info(extcon->dev, "pogo id value : %d\n", extcon->pogoid_on);
-
-#if irq_pogo
-	if (!extcon->pogoid_on) {
-		//gpiod_set_value_cansleep(extcon->usb_sel_gpiod, 1);
-		set_usb_sel_gpiod(extcon, 1);
-		extcon->pogo_usb_on = true;
-		regulator_enable(extcon->pogovbus);
-		mtk_usb_extcon_set_role(extcon, USB_ROLE_HOST);
-	}
-#endif
 
 	return 0;
 }
@@ -786,6 +791,7 @@ static ssize_t usb_sel_procfs_write(struct file *file,
 	kbuf[count] = '\0';
 	ret = kstrtoint(kbuf, 10, &cmd);
 	pr_info("usb_sel_procfs_write xxxxxx ret[%d] cmd[%d] pogo_usb_on[%d]\n", ret, cmd, extcon->pogo_usb_on);
+	mutex_lock(&extcon->pogo_lock);
 	if (cmd == 0) {
 		if (extcon->pogo_usb_on) {
 			uint8_t old_state, new_state;
@@ -802,14 +808,10 @@ static ssize_t usb_sel_procfs_write(struct file *file,
 	} else if (cmd == 1) {
 		if (!extcon->pogo_usb_on) {
 			pr_info("usb_role[%d]\n", extcon->usb_role);
-			//gpiod_set_value_cansleep(extcon->usb_sel_gpiod, 1);
-			set_usb_sel_gpiod(extcon, 1);
-			extcon->pogo_usb_on = true;
-			//gpiod_set_value_cansleep(extcon->pogo_vbus_gpiod, 1);
-			regulator_enable(extcon->pogovbus);
-			mtk_usb_extcon_set_role(extcon, USB_ROLE_HOST);
+			mtk_usb_extcon_select_pogo(extcon);
 		}
 	}
+	mutex_unlock(&extcon->pogo_lock);
 	if (ret)
 		return ret;
 	return count;
@@ -978,6 +980,7 @@ static int mtk_usb_extcon_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	extcon->dev = dev;
+	mutex_init(&extcon->pogo_lock);
 
 	/* extcon */
 	extcon->edev = devm_extcon_dev_allocate(dev, usb_extcon_cable);
@@ -1071,6 +1074,8 @@ static int mtk_usb_extcon_probe(struct platform_device *pdev)
 	if (ret < 0)
 		dev_err(dev, "failed to init tcpc\n");
 #endif
+
+	mtk_usb_extcon_queue_pogo_detect(extcon);
 
 	platform_set_drvdata(pdev, extcon);
 
