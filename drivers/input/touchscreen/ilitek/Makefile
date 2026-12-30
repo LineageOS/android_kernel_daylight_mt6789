@@ -6,8 +6,6 @@ ccflags-$(CONFIG_DRM_MEDIATEK_V2) += -I$(srctree)/drivers/gpu/drm/mediatek/media
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/include/mt-plat/
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/include/mt-plat/$(MTK_PLATFORM)/include/
 
-ccflags-y += -Wall
-
 ccflags-y += -DILITEK_KERNEL_DRIVER
 
 #Un-mark below item to enable FW upgrade on boot
