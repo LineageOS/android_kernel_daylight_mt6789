@@ -7,6 +7,7 @@
 #ifndef __SWPM_MODULE_H__
 #define __SWPM_MODULE_H__
 
+#include <linux/minmax.h>
 #include <linux/mutex.h>
 #include <linux/printk.h>
 #include <linux/timer.h>
@@ -17,8 +18,6 @@
  ****************************************************************************/
 #define IDD_TBL_DBG
 
-#define MAX(a, b)			((a) >= (b) ? (a) : (b))
-#define MIN(a, b)			((a) >= (b) ? (b) : (a))
 
 #define SWPM_OPS (swpm_m.plat_ops)
 

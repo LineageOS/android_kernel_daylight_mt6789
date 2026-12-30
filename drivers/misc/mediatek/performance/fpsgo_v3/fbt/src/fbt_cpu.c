@@ -90,8 +90,6 @@
 #define DEFAULT_GCC_DEQ_BOUND_QUOTA 6
 #define DEFAULT_BLC_BOOST 0
 
-#define MAX(a, b) (((a) > (b)) ? (a) : (b))
-#define MIN(a, b) (((a) < (b)) ? (a) : (b))
 
 #define SEQ_printf(m, x...)\
 do {\
