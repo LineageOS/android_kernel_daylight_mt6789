@@ -6,6 +6,7 @@
 #ifndef _TCHBST_H
 #define _TCHBST_H
 
+#include <linux/minmax.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 #include <linux/string.h>
@@ -14,8 +15,6 @@
 #include <linux/workqueue.h>
 
 #include "perf_ioctl.h"
-
-#define MAX(a, b) (((a) > (b)) ? (a) : (b))
 
 /*tchbst 100 ms*/
 #define TOUCH_TIMEOUT_NSEC 100000000
