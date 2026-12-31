@@ -1151,6 +1151,9 @@ void __maybe_unused ilitek_gesture_handle(bool touch, int idx, int x, int y)
 
 	if (ts->gesture_status == Gesture_Double_Click) {
 		if (touch) {
+#ifdef INOCO_I2C_WAKEUP_SOURCE
+			pm_wakeup_event(ts->device, DOUBLE_CLICK_NO_TOUCH_TIME);
+#endif
 			finger_state = ilitek_double_click_touch(idx, x, y, finger_state);
 			return;
 		}
@@ -2534,8 +2537,7 @@ static void __maybe_unused ilitek_release_regulator(void)
 void ilitek_register_gesture(struct ilitek_ts_data *ts, bool init)
 {
 #ifdef INOCO_I2C_WAKEUP_SOURCE
-	/* dts i2c "wakeup-source;", auto enable/disable wakeup */
-	/* use pm_wakeup_event */
+	device_set_wakeup_enable(ts->device, init);
 #else
 	if (init) {
 		device_init_wakeup(ts->device, 1);
@@ -2712,8 +2714,8 @@ int ilitek_main_probe(void *client, struct device *device)
 	}
 #endif
 
-	if ((ts->gesture_status = ILITEK_GESTURE_DEFAULT))
-		ilitek_register_gesture(ts, true);
+	ts->gesture_status = ILITEK_GESTURE_DEFAULT;
+	ilitek_register_gesture(ts, ts->gesture_status != Gesture_Disable);
 
 	ts->low_power_status = ILITEK_LOW_POWER_DEFAULT;
 
