@@ -481,7 +481,7 @@ ROOT_NODE {
 
 		ilitek,vdd = "vdd";
 		vdd-supply = <&vctp3v3>;
-		//wakeup-source;
+		wakeup-source;
 	};
 };
 /* TOUCH: end */
